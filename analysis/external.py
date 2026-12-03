@@ -14,7 +14,9 @@ its interquartile range, how many proteins rank better than their own positive-r
 the median area under the ROC curve, and the difference between the four-homolog and no-homolog
 models over the same residues. The proteins
 released after the training-corpus freeze (11 August 2025) are reported as a second row, and
---per_protein_output lists every protein of both conditions.
+--per_protein_output lists every protein of both conditions, and --table_output writes the table
+against the published predictors, in the columns of the common benchmark, over the residues every
+method could score (data/external/residues.csv.gz).
 
 Both are read from the stored residue scores in data/external, whose positions are those of the
 UniProt sequences in data/external/sequences.fasta. --h4_predictions and --h0_predictions take the
@@ -25,12 +27,14 @@ import argparse
 from pathlib import Path
 
 import pandas as pd
-from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.metrics import (accuracy_score, average_precision_score, f1_score, matthews_corrcoef,
+                             precision_score, recall_score, roc_auc_score)
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTERNAL = ROOT / "data/external"
 CONDITIONS = ("sequence", "structure")
 LABEL = {"structure": "structure-conditioned", "sequence": "sequence-only"}
+THRESHOLD = 0.5
 
 
 def parse_args():
@@ -43,6 +47,8 @@ def parse_args():
     p.add_argument("--output", required=True, help="CSV of the summary rows")
     p.add_argument("--per_protein_output", default=None,
                    help="CSV of every protein of both conditions, side by side")
+    p.add_argument("--table_output", default=None,
+                   help="CSV of the pooled table against the published predictors")
     return p.parse_args()
 
 
@@ -88,10 +94,48 @@ def subset_row(frame: pd.DataFrame, condition: str, label: str) -> dict:
             "delta_AP_positive": int((frame.delta_ap > 0).sum())}
 
 
+def pooled(method: str, label, prob) -> dict:
+    """The metrics of one method over the pooled residues, as the common benchmark reports them."""
+
+    called = (prob >= THRESHOLD).astype(int)
+    return {"method": method, "threshold": THRESHOLD,
+            "AP": average_precision_score(label, prob), "ROC_AUC": roc_auc_score(label, prob),
+            "MCC": matthews_corrcoef(label, called), "F1": f1_score(label, called),
+            "accuracy": accuracy_score(label, called),
+            "precision": precision_score(label, called), "recall": recall_score(label, called)}
+
+
+def pooled_table(scores: dict, output: Path):
+    """EvoCrypto beside the published predictors, on the residues every method could score."""
+
+    residues = pd.read_csv(EXTERNAL / "residues.csv.gz")
+    rows = []
+    for condition in ("structure", "sequence"):
+        if condition not in scores:
+            continue
+        frame = residues.merge(scores[condition][["chain", "position", "h4_prob"]],
+                               on=["chain", "position"], how="left", validate="one_to_one")
+        if frame.h4_prob.isna().any():
+            raise SystemExit(f"{LABEL[condition]}: {int(frame.h4_prob.isna().sum())} of the "
+                             "table's residues not scored")
+        rows.append(pooled(f"EvoCrypto, {LABEL[condition]}", frame.label, frame.h4_prob))
+    rows += pd.read_csv(EXTERNAL / "scores.csv").to_dict("records")
+    table = pd.DataFrame(rows)
+    table.to_csv(output, index=False)
+    print(f"\n{residues.chain.nunique()} proteins, {len(residues)} residues, "
+          f"{int(residues.label.sum())} positive ({residues.label.mean():.2%}), "
+          f"threshold {THRESHOLD}")
+    for _, r in table.iterrows():
+        print(f"{r.method:33} AP {r.AP:.3f}  ROC-AUC {r.ROC_AUC:.3f}  MCC {r.MCC:.3f}  "
+              f"F1 {r.F1:.3f}  accuracy {r.accuracy:.3f}  precision {r.precision:.3f}  "
+              f"recall {r.recall:.3f}")
+    print(f"wrote {output}")
+
+
 def main():
     args = parse_args()
     proteins = pd.read_csv(EXTERNAL / "proteins.csv")
-    rows, tables = [], {}
+    rows, tables, residues = [], {}, {}
 
     for condition in CONDITIONS:
         if condition == "sequence" and (args.h4_predictions or args.h0_predictions):
@@ -105,6 +149,7 @@ def main():
         if missing:
             raise SystemExit(f"{LABEL[condition]}: no scored residue for {', '.join(missing)}")
         tables[condition] = frame
+        residues[condition] = scores
         rows.append(subset_row(frame, condition, "all"))
         rows.append(subset_row(frame[frame.released_after_freeze], condition,
                                "released_after_freeze"))
@@ -128,6 +173,9 @@ def main():
         merged.sort_values("sequence_h4_ap", ascending=False).to_csv(args.per_protein_output,
                                                                      index=False)
         print(f"wrote {args.per_protein_output}")
+
+    if args.table_output:
+        pooled_table(residues, Path(args.table_output))
     print(f"wrote {args.output}")
 
 

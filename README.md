@@ -64,7 +64,9 @@ with `--device cpu`, the probabilities can differ slightly.
 
 Without a local install, [`notebooks/colab.ipynb`](https://colab.research.google.com/github/ding-oh/EvoCrypto/blob/main/notebooks/colab.ipynb) runs the same
 prediction on Colab. It takes the homolog alignment from the ColabFold MMseqs2 server
-instead of a UniRef50 search, so its probabilities can differ from the ones this command gives.
+instead of a UniRef50 search, so its probabilities can differ from the ones this command gives. Its
+second part scores the 21 external proteins the same way and builds their table under
+[Results](#results).
 
 Two things are installed separately:
 
@@ -97,8 +99,9 @@ The prediction files cover the sequence-only and structure-conditioned models at
 homologs and seeds 0, 1 and 3, with the columns `chain`, `position`, `label` and `prob`. The
 benchmark folder holds the chains' sequences, the residues and labels every method was scored on,
 and the published predictors' scores. The external folder holds the proteins' UniProt sequences and
-accessions, whether each was released after the training-corpus freeze, and the residue scores of
-the four-homolog and no-homolog models of both conditions.
+accessions, whether each was released after the training-corpus freeze, the residue scores of the
+four-homolog and no-homolog models of both conditions, and, as the benchmark folder does, the
+residues every method could score with the published predictors' scores on them.
 
 Cryptobase applies one geometric definition of a cryptic site to three apo–holo structural
 resources: CryptoBank, CryptoBench and BsitePDB–AHoJ-DB pairs. The dataset itself is not part of
@@ -144,7 +147,8 @@ tool or another database gives other probabilities than the ones reported here.
 
 ```bash
 python analysis/depth.py --output depth.csv
-python analysis/external.py --output external.csv --per_protein_output external_per_protein.csv
+python analysis/external.py --output external.csv --per_protein_output external_per_protein.csv \
+    --table_output external_table.csv
 python analysis/benchmark.py --output benchmark.csv
 ```
 
@@ -195,6 +199,17 @@ homologs gives the `[5, L, 1536]` tensor of the overview figure. Each homolog's 
 mapped onto the query residues along the alignment; a query position with no corresponding homolog
 residue is masked.
 
+<p align="center">
+  <img src="assets/architecture.png" width="1000"
+       alt="EvoCrypto architecture: the query and four homologs encoded by ESM3, projected, combined into pair tokens, passed through SetAttention blocks and attention pooling into a homolog context, and read with the query by a classifier that gives the cryptic-site probability of each residue">
+</p>
+
+<p align="center">
+  <i>EvoCrypto architecture, integrating query and homolog representations through pair encoding,<br>
+  permutation-invariant SetAttention and attention pooling. The sizes drawn are those of the<br>
+  structure-conditioned model; the released sequence-only models use the sizes under Training.</i>
+</p>
+
 **The model.** For each query residue `q` and homolog residue `h_k`, a pair token `p_k = MLP([h_k, q
 − h_k, |q − h_k|, q ⊙ h_k])` encodes the homolog together with its difference from and interaction
 with the query. The pair tokens of one residue interact through a SetAttention block without
@@ -213,21 +228,18 @@ precision. Each of the four folds of the development set is held out in turn for
 
 **Homolog depth.** The 615 held-out chains with a selected homolog (188,431 residues, 13,638 in a
 cryptic site). Each depth is a model trained separately with that many homologs; H0 has every
-homolog row masked. AP and ROC-AUC are means over seeds 0, 1 and 3; the interval of the difference
-from H0 is a paired bootstrap over PDB entries on seed 0, at 10,000 resamples.
+homolog row masked.
 
-| Model | Homologs | AP | ROC‑AUC | ΔAP vs H0 [95% CI] |
-|---|---|---|---|---|
-| Structure‑conditioned | 0 | 0.524 | 0.902 | reference |
-| | 1 | 0.535 | 0.903 | +0.011 [+0.004, +0.018] |
-| | 2 | 0.540 | 0.904 | +0.016 [+0.007, +0.028] |
-| | **4** | **0.551** | **0.906** | **+0.027 [+0.023, +0.041]** |
-| | 8 | 0.549 | 0.907 | +0.025 [+0.018, +0.040] |
-| Sequence‑only | 0 | 0.504 | 0.894 | reference |
-| | 1 | 0.510 | 0.895 | +0.005 [-0.001, +0.012] |
-| | 2 | 0.509 | 0.896 | +0.005 [+0.001, +0.016] |
-| | **4** | **0.521** | **0.897** | **+0.016 [+0.012, +0.029]** |
-| | 8 | 0.522 | 0.898 | +0.018 [+0.010, +0.027] |
+<p align="center">
+  <img src="assets/homolog_depth.png" width="1000"
+       alt="Box plots by homolog depth H0, H1, H2, H4 and H8 for the structure-conditioned and sequence-only models: a, average precision; b, MCC at a threshold of 0.5; c, the structure-conditioned minus sequence-only difference in AP and MCC">
+</p>
+
+<p align="center">
+  <i>Average precision (a) and MCC at a threshold of 0.5 (b) of the models trained with 0, 1, 2, 4<br>
+  or 8 homologs, and the structure-conditioned minus sequence-only difference at each depth (c).<br>
+  Boxes show the interquartile range and whiskers the 95% confidence interval.</i>
+</p>
 
 The structure-conditioned model is the same design with structure supplied to ESM3 as well: the
 query's own structure, and an AlphaFold DB model for each homolog. It has three SetAttention blocks
@@ -242,6 +254,26 @@ prevalence 0.035).
 |---|---|---|---|---|
 | Structure‑conditioned | 0.561 (0.049–⁠0.668) | 20 / 21 | 0.948 | +0.032 |
 | Sequence‑only | 0.457 (0.074–⁠0.772) | 19 / 21 | 0.922 | +0.027 |
+
+The five published predictors of the common benchmark below were run on these proteins as well,
+with the same pipelines. All methods are pooled over the residues every method could score, 8,567 of
+the 8,573 labelled residues, 234 of them positive (2.73%), and scored at a threshold of 0.5 against
+the same labels. The best value of each column is in bold.
+
+| Method | AP | ROC‑AUC | MCC | F1 | Acc. | Prec. | Recall |
+|---|---|---|---|---|---|---|---|
+| EvoCrypto, structure‑conditioned | **0.447** | **0.925** | **0.469** | **0.480** | **0.974** | 0.523 | 0.444 |
+| EvoCrypto, sequence‑only | 0.415 | 0.915 | 0.418 | 0.425 | 0.959 | 0.342 | 0.560 |
+| Seq2Pocket | 0.322 | 0.909 | 0.357 | 0.326 | 0.921 | 0.213 | 0.697 |
+| PLMNN-v2 | 0.294 | 0.886 | 0.299 | 0.268 | 0.973 | **0.532** | 0.179 |
+| P2Rank 2.5 | 0.186 | 0.765 | 0.211 | 0.226 | 0.964 | 0.273 | 0.192 |
+| SwinSite | 0.153 | 0.811 | 0.216 | 0.203 | 0.888 | 0.126 | 0.521 |
+| PocketMiner | 0.102 | 0.746 | 0.112 | 0.089 | 0.557 | 0.047 | **0.791** |
+
+The six residues left out are five modified residues the structure-based methods' input does not
+carry, four selenomethionines and one S-hydroxycysteine, and one residue whose only Cα sits in a
+minor alternate location. With 2.73% of residues positive, accuracy mostly reflects the negative
+ones, as it does on the benchmark below.
 
 **Common benchmark.** Held-out chains that match a published predictor's training sequences at 90%
 identity or more over at least 50% of the chain are excluded, which leaves 249 of the 615; the
@@ -280,13 +312,13 @@ evocrypto/
   checkpoints/                the four-homolog and no-homolog sequence-only models
 scripts/predict.py            the command line, from a clone
 analysis/
-  depth.py                    the homolog-depth table
+  depth.py                    the homolog-depth results
   external.py                 the external-protein table
   benchmark.py                the common-benchmark table
 data/                         stored predictions, benchmark and external proteins
 examples/                     a sequence and the probabilities it gives
-notebooks/colab.ipynb         the prediction on Colab, with the alignment from ColabFold
-assets/                       the two figures above
+notebooks/colab.ipynb         one protein and the external-protein table on Colab, from ColabFold
+assets/                       the figures above
 CHECKPOINTS.md                the trained models and their checksums
 ```
 
