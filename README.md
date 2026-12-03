@@ -33,7 +33,7 @@ sequence alone, and 0.551 against 0.524 conditioned on structure. On a common be
 0.508 and 0.534 against 0.489 for the best published predictor, and on 21 external proteins it
 exceeds the positive-residue prevalence on 19 and 20 of them.
 
-This repository holds the two sequence-only models of seed 0, with four homologs (H4, the default)
+This repository holds the two sequence-only models, with four homologs (H4, the default)
 and without (H0), the code that runs them, and the stored predictions from which every table under
 [Results](#results) recomputes.
 
