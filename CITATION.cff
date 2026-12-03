@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+title: EvoCrypto
+abstract: Cryptic binding sites are not clearly apparent in ligand-free structures but form through structural rearrangement. EvoCrypto predicts them from sequence, reading each residue together with the corresponding residues of its evolutionary homologs.
+version: 1.0.2
+license: Apache-2.0
+repository-code: https://github.com/ding-oh/EvoCrypto
+authors:
+  - family-names: Kim
+    given-names: Dongwoo
+    orcid: https://orcid.org/0009-0000-6141-060X
+  - family-names: Chun
+    given-names: Yoonkyoung
+    orcid: https://orcid.org/0009-0009-0321-9693
+  - family-names: Lee
+    given-names: Juyong
+    orcid: https://orcid.org/0000-0003-1174-4358

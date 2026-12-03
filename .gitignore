@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+
+# the UniRef50 database is built locally, not tracked
+data/uniref50/
+
+# representations kept by --features_dir, as the README runs it
+features/
+
+# what pip leaves behind when the package is built from a clone
+build/
+dist/
+*.egg-info/

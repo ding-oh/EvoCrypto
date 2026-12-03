@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evocrypto"
+version = "1.0.2"
+description = "Per-residue prediction of cryptic ligand-binding sites in a protein, from its sequence"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Dongwoo Kim" },
+    { name = "Yoonkyoung Chun" },
+    { name = "Juyong Lee" },
+]
+keywords = ["protein", "cryptic binding site", "ESM3", "homolog"]
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "torch>=2.0",
+    "esm>=3.2",
+    "numpy>=1.26",
+    "pandas>=2.0",
+]
+
+[project.optional-dependencies]
+# What the reported tables were computed with; requirements.txt pins the exact versions.
+analysis = ["scikit-learn>=1.4"]
+
+[project.urls]
+Repository = "https://github.com/ding-oh/EvoCrypto"
+
+[project.scripts]
+evocrypto = "evocrypto.cli:main"
+
+[tool.setuptools]
+packages = ["evocrypto"]
+license-files = ["LICENSE"]
+
+[tool.setuptools.package-data]
+evocrypto = ["checkpoints/*/*.pth", "checkpoints/*/model.json"]
